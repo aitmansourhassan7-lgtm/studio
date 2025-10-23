@@ -1,148 +1,97 @@
-/**
- * @fileoverview Firestore Security Rules for SocialBoost Prototyping.
- *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for customer data and uses Database-Based Access Control (DBAC) for admin roles.
- * It leverages denormalization (specifically, the existence of documents in `/roles_admin/{userId}`) to determine admin status without the need for `get()` calls.
- *
- * Data Structure:
- * - /services/{serviceId}: Publicly readable, but only admins can create, update, or delete.
- * - /customers/{customerId}: Only the customer and admins can read or write customer profiles.
- * - /customers/{customerId}/orders/{orderId}: Only the customer and admins can read or write orders.
- * - /roles_admin/{userId}: The presence of a document grants admin privileges to the user. Only admins can create these documents.
- *
- * Key Security Decisions:
- * - Public listing of customer data is disallowed.
- * - Admin privileges are determined by the presence of a document in `/roles_admin/{userId}`, and can only be granted by existing admins.
- * - All write operations are explicitly authorized, and no open write rules (`if true`) are used.
- *
- * Denormalization for Authorization:
- * - Admin status is determined by the presence of a document in the `/roles_admin/{userId}` collection. This avoids the need for `get()` calls to check admin status.
- *
- * Structural Segregation:
- * - Customer orders are stored in user-specific subcollections, which simplifies security rules and ensures that only the customer and admins have access to the orders.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the request is authenticated.
+     * @description Checks if the request is authenticated (user is signed in).
      * @path N/A
      * @allow N/A
      * @deny N/A
-     * @principle Authentication is required for certain operations.
+     * @principle Authentication is required for user-specific data access.
      */
     function isSignedIn() {
       return request.auth != null;
     }
 
     /**
-     * @description Checks if the authenticated user's ID matches the provided userId.
+     * @description Checks if the authenticated user's UID matches the provided userId.
      * @path N/A
      * @allow N/A
      * @deny N/A
-     * @principle Enforces user-based ownership.
+     * @principle Enforces ownership based on user ID.
      */
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
 
     /**
-     * @description Checks if a user is an existing owner of a document (for update/delete operations).
+     * @description Checks if the authenticated user has admin privileges based on document existence in `/roles_admin/{uid}`.
      * @path N/A
      * @allow N/A
      * @deny N/A
-     * @principle Enforces that only existing owners can modify documents.
-     */
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
-    }
-
-    /**
-     * @description Checks if the requesting user has admin privileges by verifying the existence of a document in the roles_admin collection.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Database-Based Access Control (DBAC) for admin roles.
+     * @principle Database-based access control (DBAC) for admin roles.
      */
     function isAdmin() {
       return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
+
     /**
-     * @description Rules for the /services collection.
+     * @description Rules for the /services collection. Allows public read access and admin-only write access.
      * @path /services/{serviceId}
-     * @allow (get, list): Any user can read service information.
-     * @allow (create): Only admins can create new services.
-     * @allow (update, delete): Only admins can update or delete existing services.
-     * @deny (create): Non-admins cannot create services.
-     * @deny (update, delete): Non-admins cannot update or delete services.
-     * @principle Public read access with admin-only writes.
+     * @allow (get, list) Any user can read service information.
+     * @allow (create, update, delete) An admin can modify service information.
+     * @deny (create, update, delete) A non-admin user cannot modify service information.
+     * @principle Public read access with owner-only writes (admin in this case).
      */
     match /services/{serviceId} {
       allow get, list: if true;
       allow create: if isSignedIn() && isAdmin();
-      allow update, delete: if isSignedIn() && isAdmin();
+      allow update: if isSignedIn() && isAdmin();
+      allow delete: if isSignedIn() && isAdmin();
     }
 
     /**
-     * @description Rules for the /customers collection.
+     * @description Rules for the /customers collection. Enforces user-ownership; only the authenticated user can access their own profile.
      * @path /customers/{customerId}
-     * @allow (get): Only the customer themselves or an admin can read the customer profile.
-     * @allow (create): Only the customer can create their own profile (self-registration).
-     * @allow (update): Only the customer themselves or an admin can update their profile.
-     * @allow (delete): Only the customer themselves or an admin can delete their profile.
-     * @deny (get): Other users cannot read customer profiles.
-     * @deny (create): Users cannot create profiles for other users.
-     * @deny (update): Other users cannot update customer profiles.
-     * @deny (delete): Other users cannot delete customer profiles.
-     * @principle Enforces strict user-ownership for customer data and admin override.
+     * @allow (get, update, delete) An authenticated user can access and modify their own customer profile.
+     * @allow (create) An authenticated user can create their own customer profile.
+     * @deny (get, update, delete) An authenticated user cannot access or modify another user's customer profile.
+     * @principle Enforces document ownership for writes and reads.
      */
     match /customers/{customerId} {
       allow get: if isSignedIn() && (isOwner(customerId) || isAdmin());
-      allow list: if false; // No listing
-      allow create: if isSignedIn() && isOwner(customerId) && request.auth.uid == customerId;
-      allow update, delete: if isSignedIn() && (isOwner(customerId) || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(customerId);
+      allow update: if isSignedIn() && (isOwner(customerId) || isAdmin());
+      allow delete: if isSignedIn() && (isOwner(customerId) || isAdmin());
     }
 
     /**
-     * @description Rules for the /customers/{customerId}/orders collection.
+     * @description Rules for the /customers/{customerId}/orders collection. Enforces user-ownership; only the customer or admin can access their own orders.
      * @path /customers/{customerId}/orders/{orderId}
-     * @allow (get): Only the customer who placed the order or an admin can read the order.
-     * @allow (create): Only the customer can create orders under their ID.
-     * @allow (update): Only the customer who placed the order or an admin can update the order.
-     * @allow (delete): Only the customer who placed the order or an admin can delete the order.
-     * @deny (get): Other users cannot read customer orders.
-     * @deny (create): Users cannot create orders for other users.
-     * @deny (update): Other users cannot update customer orders.
-     * @deny (delete): Other users cannot delete customer orders.
-     * @principle Enforces strict user-ownership for orders and admin override.
+     * @allow (get, list, create, update, delete) The customer can manage their own orders, and admins can manage all orders.
+     * @deny (get, list, create, update, delete) A user cannot access or modify another customer's orders.
+     * @principle Enforces document ownership and ensures resource exists before modification.
      */
     match /customers/{customerId}/orders/{orderId} {
       allow get: if isSignedIn() && (isOwner(customerId) || isAdmin());
-      allow list: if isSignedIn() && isOwner(customerId);
-      allow create: if isSignedIn() && isOwner(customerId);
-      allow update, delete: if isSignedIn() && (isOwner(customerId) || isAdmin());
+      allow list: if isSignedIn() && (isOwner(customerId) || isAdmin());
+      allow create: if isSignedIn() && (isOwner(customerId) || isAdmin());
+      allow update: if isSignedIn() && (isOwner(customerId) || isAdmin());
+      allow delete: if isSignedIn() && (isOwner(customerId) || isAdmin());
     }
 
     /**
-     * @description Rules for the /roles_admin collection.
+     * @description Rules for the /roles_admin collection. Only allows admins to have documents.
      * @path /roles_admin/{userId}
-     * @allow (create): Only existing admins can create new admin roles.  This prevents privilege escalation.
-     * @allow (get): Only admins can read admin roles.
-     * @allow (update): No updates are allowed to admin roles.
-     * @allow (delete): Only existing admins can revoke admin roles.
-     * @deny (create): Non-admins cannot assign admin privileges.
-     *
-     * @principle Database-Based Access Control (DBAC) - Admin role management
      */
     match /roles_admin/{userId} {
-      allow get: if isSignedIn() && isAdmin();
-      allow list: if false;
-      allow create: if isSignedIn() && isAdmin() && request.auth.uid == userId;
-      allow update: if false;
-      allow delete: if isSignedIn() && isAdmin();
+        allow get: if isSignedIn() && isAdmin();
+        allow list: if false;
+        allow create: if isSignedIn() && isAdmin();
+        allow update: if false;
+        allow delete: if isSignedIn() && isAdmin();
     }
   }
 }

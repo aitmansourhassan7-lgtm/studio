@@ -13,7 +13,7 @@ import { Header } from '@/components/app/header';
 import { Footer } from '@/components/app/footer';
 import { useUser } from '@/firebase';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { doc, collection, getDocs, query, limit } from 'firebase/firestore';
+import { doc, getDocFromServer, collection } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 
 
@@ -32,12 +32,6 @@ export default function SignUpPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const customersCollection = collection(firestore, 'customers');
-      // Query for only 1 document to check for existence, more efficient.
-      const q = query(customersCollection, limit(1));
-      const customersSnapshot = await getDocs(q);
-      const isFirstUser = customersSnapshot.empty;
-  
       const userCredential = await initiateEmailSignUp(auth, email, password);
       
       if (userCredential && userCredential.user) {
@@ -47,14 +41,21 @@ export default function SignUpPage() {
               id: userCredential.user.uid,
           };
           const userDocRef = doc(firestore, 'customers', userCredential.user.uid);
-          // We must await this to ensure the customer doc exists before potentially making them an admin
+          // Create the user document
           await setDocumentNonBlocking(userDocRef, customerData, { merge: true });
 
-          if (isFirstUser) {
-              const adminRoleRef = doc(firestore, 'roles_admin', userCredential.user.uid);
-              // No need to await, let it run in the background. Errors handled by the non-blocking function.
-              setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
-          }
+          // Attempt to become an admin. This will only succeed if the security rules allow it (i.e., if it's the first user).
+          // We don't need to check if it's the first user in the client anymore.
+          const adminRoleRef = doc(firestore, 'roles_admin', userCredential.user.uid);
+          // We don't await this, and we don't need a complex catch block. 
+          // If it fails, it's because the user isn't the first one, which is the intended behavior.
+          // The global error handler will catch real permission errors if they occur, but rule-based denials are expected here.
+          setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {}).catch(err => {
+            // We can ignore the "permission-denied" error here as it's expected for non-first users.
+            if(err.code !== 'permission-denied'){
+              console.error("Error setting admin role:", err);
+            }
+          });
 
           toast({
               title: 'Account Created!',

@@ -13,7 +13,7 @@ import { Header } from '@/components/app/header';
 import { Footer } from '@/components/app/footer';
 import { useUser } from '@/firebase';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { doc, collection, getDocs } from 'firebase/firestore';
+import { doc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 
 
@@ -32,36 +32,44 @@ export default function SignUpPage() {
     e.preventDefault();
     setLoading(true);
     try {
-        // Check if this is the first user
-        const customersCollection = collection(firestore, 'customers');
-        const customersSnapshot = await getDocs(customersCollection);
-        const isFirstUser = customersSnapshot.empty;
+      const customersCollection = collection(firestore, 'customers');
+      // Query for only 1 document to check for existence, more efficient.
+      const q = query(customersCollection, limit(1));
+      const customersSnapshot = await getDocs(q);
+      const isFirstUser = customersSnapshot.empty;
+  
+      const userCredential = await initiateEmailSignUp(auth, email, password);
+      
+      if (userCredential && userCredential.user) {
+          const customerData = {
+              name: name,
+              email: email,
+              id: userCredential.user.uid,
+          };
+          const userDocRef = doc(firestore, 'customers', userCredential.user.uid);
+          // We must await this to ensure the customer doc exists before potentially making them an admin
+          await setDocumentNonBlocking(userDocRef, customerData, { merge: true });
 
-        const userCredential = await initiateEmailSignUp(auth, email, password);
-        
-        if (userCredential && userCredential.user) {
-            const customerData = {
-                name: name,
-                email: email,
-                id: userCredential.user.uid,
-            };
-            const userDocRef = doc(firestore, 'customers', userCredential.user.uid);
-            await setDocumentNonBlocking(userDocRef, customerData, { merge: true });
+          if (isFirstUser) {
+              const adminRoleRef = doc(firestore, 'roles_admin', userCredential.user.uid);
+              await setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
+          }
 
-            if (isFirstUser) {
-                const adminRoleRef = doc(firestore, 'roles_admin', userCredential.user.uid);
-                await setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
-            }
-
-            toast({
-                title: 'Account Created!',
-                description: "You have been successfully signed up.",
-            });
-            router.push('/account');
-        }
+          toast({
+              title: 'Account Created!',
+              description: "You have been successfully signed up.",
+          });
+          router.push('/account');
+      }
 
     } catch (error: any) {
         console.error(error);
+        
+        // Let the global error handler manage Firestore permission errors
+        if (error.name === 'FirebaseError' && error.code?.includes('permission-denied')) {
+          return;
+        }
+
         toast({
             variant: 'destructive',
             title: 'Sign Up Failed',

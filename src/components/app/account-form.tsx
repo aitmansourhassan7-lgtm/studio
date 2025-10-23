@@ -170,7 +170,7 @@ export function AccountForm({ userData, isLoading }: { userData: any, isLoading:
             <FormField
             control={form.control}
             name="email"
-            render={({ field- }) => (
+            render={({ field }) => (
                 <FormItem>
                 <FormLabel>Email</FormLabel>
                 <FormControl>
@@ -225,6 +225,7 @@ export function AccountForm({ userData, isLoading }: { userData: any, isLoading:
                                         <Input type="password" {...field} />
                                     </FormControl>
                                     <FormMessage />
+                               
                                 </FormItem>
                             )}
                         />

@@ -13,7 +13,7 @@ import { Header } from '@/components/app/header';
 import { Footer } from '@/components/app/footer';
 import { useUser } from '@/firebase';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-import { doc } from 'firebase/firestore';
+import { doc, collection, getDocs } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 
 
@@ -32,6 +32,11 @@ export default function SignUpPage() {
     e.preventDefault();
     setLoading(true);
     try {
+        // Check if this is the first user
+        const customersCollection = collection(firestore, 'customers');
+        const customersSnapshot = await getDocs(customersCollection);
+        const isFirstUser = customersSnapshot.empty;
+
         const userCredential = await initiateEmailSignUp(auth, email, password);
         
         if (userCredential && userCredential.user) {
@@ -42,6 +47,11 @@ export default function SignUpPage() {
             };
             const userDocRef = doc(firestore, 'customers', userCredential.user.uid);
             await setDocumentNonBlocking(userDocRef, customerData, { merge: true });
+
+            if (isFirstUser) {
+                const adminRoleRef = doc(firestore, 'roles_admin', userCredential.user.uid);
+                await setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
+            }
 
             toast({
                 title: 'Account Created!',

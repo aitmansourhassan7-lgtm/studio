@@ -14,7 +14,7 @@ import InstagramIcon from '../icons/instagram-icon';
 import TikTokIcon from '../icons/tiktok-icon';
 import FacebookIcon from '../icons/facebook-icon';
 import YouTubeIcon from '../icons/youtube-icon';
-import { useAuth, useUser, addDocumentNonBlocking } from '@/firebase';
+import { useUser, addDocumentNonBlocking } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import { useFirestore } from '@/firebase';
 import { useRouter } from 'next/navigation';
@@ -98,14 +98,27 @@ export function ServiceCard() {
     };
 
     const ordersRef = collection(firestore, 'customers', user.uid, 'orders');
-    await addDocumentNonBlocking(ordersRef, orderData);
     
-    toast({
-      title: 'Order Placed!',
-      description: `Your order for ${quantity.toLocaleString()} ${serviceDetails[serviceType].label} has been received.`,
-      action: <CheckCircle className="text-green-500" />,
-    });
-    setLink('');
+    addDocumentNonBlocking(ordersRef, orderData)
+      .then(() => {
+        toast({
+          title: 'Order Placed!',
+          description: `Your order for ${quantity.toLocaleString()} ${serviceDetails[serviceType].label} has been received.`,
+          action: <CheckCircle className="text-green-500" />,
+        });
+        setLink('');
+      })
+      .catch((error) => {
+        // The permission error will be handled globally, but you might want to
+        // show a generic error to the user in the toast.
+        if (error.name !== 'FirebaseError') {
+           toast({
+            variant: 'destructive',
+            title: 'Order Failed',
+            description: 'Could not place your order. Please try again.',
+          });
+        }
+      });
   }
 
   return (

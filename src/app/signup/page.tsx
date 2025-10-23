@@ -52,7 +52,8 @@ export default function SignUpPage() {
 
           if (isFirstUser) {
               const adminRoleRef = doc(firestore, 'roles_admin', userCredential.user.uid);
-              await setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
+              // No need to await, let it run in the background. Errors handled by the non-blocking function.
+              setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
           }
 
           toast({
@@ -67,6 +68,7 @@ export default function SignUpPage() {
         
         // Let the global error handler manage Firestore permission errors
         if (error.name === 'FirebaseError' && error.code?.includes('permission-denied')) {
+          setLoading(false);
           return;
         }
 

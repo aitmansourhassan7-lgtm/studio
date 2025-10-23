@@ -75,31 +75,44 @@ export function AccountForm({ userData, isLoading }: { userData: any, isLoading:
   async function onSubmit(data: ProfileFormValues) {
     if (!user) return;
     setIsSaving(true);
-    try {
-      if (data.name !== user.displayName) {
-        await updateProfile(user, { displayName: data.name });
-      }
-      if (data.email !== user.email) {
-        await updateEmail(user, data.email);
-      }
-
-      const userDocRef = doc(firestore, 'customers', user.uid);
-      updateDocumentNonBlocking(userDocRef, { name: data.name, email: data.email });
-
-      toast({
-        title: "Profile updated",
-        description: "Your profile has been updated successfully.",
-      })
-    } catch (error: any) {
-        console.error(error);
-        toast({
-            variant: "destructive",
-            title: "Uh oh! Something went wrong.",
-            description: "Could not update profile. If you're changing your email, you may need to log out and log back in first.",
+    
+    const userDocRef = doc(firestore, 'customers', user.uid);
+    updateDocumentNonBlocking(userDocRef, { name: data.name, email: data.email })
+        .then(async () => {
+            if (data.name !== user.displayName) {
+                await updateProfile(user, { displayName: data.name });
+            }
+            if (data.email !== user.email) {
+                // This is a sensitive operation, handle with care and specific error messages
+                try {
+                    await updateEmail(user, data.email);
+                } catch (emailError: any) {
+                     toast({
+                        variant: "destructive",
+                        title: "Email Update Failed",
+                        description: "Changing your email requires you to recently log in. Please log out and log back in to change your email.",
+                    });
+                    // Revert email in form if update fails
+                    form.setValue('email', user.email || '');
+                    return; // Stop execution
+                }
+            }
+            toast({
+                title: "Profile updated",
+                description: "Your profile has been updated successfully.",
+            });
+        })
+        .catch((error) => {
+            // Firestore permission error is handled globally
+             toast({
+                variant: "destructive",
+                title: "Update Failed",
+                description: "Could not update your profile in the database.",
+            });
+        })
+        .finally(() => {
+            setIsSaving(false);
         });
-    } finally {
-        setIsSaving(false);
-    }
   }
 
   async function onPasswordSubmit(data: PasswordFormValues) {

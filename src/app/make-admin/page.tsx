@@ -26,15 +26,18 @@ export default function MakeAdminPage() {
       return;
     }
 
-    const makeAdmin = async () => {
-      try {
-        const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
-        await setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {});
-        setStatus('success');
-      } catch (error) {
-        console.error("Error making user admin:", error);
-        setStatus('error');
-      }
+    const makeAdmin = () => {
+      const adminRoleRef = doc(firestore, 'roles_admin', user.uid);
+      
+      setDocumentNonBlocking(adminRoleRef, { isAdmin: true }, {})
+        .then(() => {
+          setStatus('success');
+        })
+        .catch((error) => {
+          // The error is now handled globally by the FirestorePermissionError and errorEmitter.
+          // No need for console.error here. We just update the local UI state.
+          setStatus('error');
+        });
     };
 
     makeAdmin();
@@ -52,7 +55,7 @@ export default function MakeAdminPage() {
         case 'error':
             return {
                 title: "حدث خطأ",
-                description: "لم نتمكن من ترقية حسابك. يرجى المحاولة مرة أخرى أو الاتصال بالدعم.",
+                description: "لم نتمكن من ترقية حسابك. قواعد الأمان قد تمنع هذا الإجراء. يرجى التحقق من الصلاحيات والمحاولة مرة أخرى.",
                 content: <Button onClick={() => window.location.reload()}>إعادة المحاولة</Button>
             };
         case 'loading':

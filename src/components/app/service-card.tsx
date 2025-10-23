@@ -14,6 +14,11 @@ import InstagramIcon from '../icons/instagram-icon';
 import TikTokIcon from '../icons/tiktok-icon';
 import FacebookIcon from '../icons/facebook-icon';
 import YouTubeIcon from '../icons/youtube-icon';
+import { useAuth, useUser, addDocumentNonBlocking } from '@/firebase';
+import { collection } from 'firebase/firestore';
+import { useFirestore } from '@/firebase';
+import { useRouter } from 'next/navigation';
+
 
 type Platform = 'instagram' | 'tiktok' | 'facebook' | 'youtube';
 type ServiceType = 'followers' | 'likes' | 'views' | 'shares';
@@ -26,10 +31,10 @@ const serviceConfig = {
 };
 
 const serviceDetails = {
-  followers: { icon: Users, price: 0.05, min: 100, max: 10000, step: 100, label: 'Followers' },
-  likes: { icon: Heart, price: 0.01, min: 100, max: 50000, step: 100, label: 'Likes' },
-  views: { icon: Eye, price: 0.001, min: 1000, max: 1000000, step: 1000, label: 'Views' },
-  shares: { icon: Share2, price: 0.08, min: 50, max: 5000, step: 50, label: 'Shares' },
+  followers: { id: 'price_1PJI9cRw4J2468jG4dZjSmnq', icon: Users, price: 0.05, min: 100, max: 10000, step: 100, label: 'Followers' },
+  likes: { id: 'price_1PJI9yRw4J2468jGqfL2S5n4', icon: Heart, price: 0.01, min: 100, max: 50000, step: 100, label: 'Likes' },
+  views: { id: 'price_1PJIAARw4J2468jGPXZ8dD6x', icon: Eye, price: 0.001, min: 1000, max: 1000000, step: 1000, label: 'Views' },
+  shares: { id: 'price_1PJIAdRw4J2468jGV8nZ5rJG', icon: Share2, price: 0.08, min: 50, max: 5000, step: 50, label: 'Shares' },
 };
 
 export function ServiceCard() {
@@ -38,6 +43,10 @@ export function ServiceCard() {
   const [quantity, setQuantity] = useState(serviceDetails.followers.min);
   const [link, setLink] = useState('');
   const { toast } = useToast();
+  const { user } = useUser();
+  const firestore = useFirestore();
+  const router = useRouter();
+
 
   const currentService = serviceDetails[serviceType];
   const totalCost = useMemo(() => quantity * currentService.price, [quantity, serviceType, platform]);
@@ -57,7 +66,17 @@ export function ServiceCard() {
     setQuantity(serviceDetails[newServiceType].min);
   }
 
-  const handleOrder = () => {
+  const handleOrder = async () => {
+    if (!user) {
+      toast({
+        variant: 'destructive',
+        title: 'Authentication Required',
+        description: 'Please sign up or log in to place an order.',
+      });
+      router.push('/login');
+      return;
+    }
+
     if (!link || !link.toLowerCase().includes(platform)) {
       toast({
         variant: 'destructive',
@@ -66,6 +85,20 @@ export function ServiceCard() {
       });
       return;
     }
+    
+    const orderData = {
+      customerId: user.uid,
+      serviceId: currentService.id,
+      serviceName: `${platform} ${serviceType}`,
+      quantity,
+      link,
+      totalCost,
+      status: 'pending',
+      orderDate: new Date().toISOString(),
+    };
+
+    const ordersRef = collection(firestore, 'customers', user.uid, 'orders');
+    await addDocumentNonBlocking(ordersRef, orderData);
     
     toast({
       title: 'Order Placed!',

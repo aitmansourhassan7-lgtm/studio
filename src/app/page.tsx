@@ -1,13 +1,18 @@
+'use client';
+
 import { Header } from '@/components/app/header';
 import { Footer } from '@/components/app/footer';
 import { ServiceCard } from '@/components/app/service-card';
 import { AITool } from '@/components/app/ai-tool';
 import { Separator } from '@/components/ui/separator';
+import { useUser } from '@/firebase';
 
 export default function Home() {
+  const { user, isUserLoading } = useUser();
+
   return (
     <div className="flex flex-col min-h-screen bg-background">
-      <Header />
+      <Header user={user} loading={isUserLoading} />
       <main className="flex-grow container mx-auto px-4 py-8 md:py-12">
         <div className="space-y-16">
             <section className="text-center pt-8">

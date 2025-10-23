@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "Service": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Service",
+      "type": "object",
+      "description": "Represents a service offered by SocialBoost, such as followers, likes, or views for a specific social media platform.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the service."
+        },
+        "platform": {
+          "type": "string",
+          "description": "The social media platform the service is for (e.g., Instagram, TikTok, Facebook)."
+        },
+        "type": {
+          "type": "string",
+          "description": "The type of service (e.g., followers, likes, views, shares)."
+        },
+        "description": {
+          "type": "string",
+          "description": "A detailed description of the service."
+        },
+        "pricePerUnit": {
+          "type": "number",
+          "description": "The price per unit of the service (e.g., price per 100 followers)."
+        },
+        "currency": {
+          "type": "string",
+          "description": "The currency of the price (e.g., USD)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Indicates whether the service is currently active and available for purchase."
+        }
+      },
+      "required": [
+        "id",
+        "platform",
+        "type",
+        "description",
+        "pricePerUnit",
+        "currency",
+        "isActive"
+      ]
+    },
+    "Order": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Order",
+      "type": "object",
+      "description": "Represents a customer order for a service.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the order."
+        },
+        "customerId": {
+          "type": "string",
+          "description": "Reference to Customer. (Relationship: Customer 1:N Order)"
+        },
+        "serviceId": {
+          "type": "string",
+          "description": "Reference to Service. (Relationship: Service 1:N Order)"
+        },
+        "quantity": {
+          "type": "number",
+          "description": "The quantity of the service ordered."
+        },
+        "orderDate": {
+          "type": "string",
+          "description": "The date and time the order was placed.",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the order (e.g., pending, processing, completed, cancelled)."
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "The total cost of the order."
+        },
+        "link": {
+          "type": "string",
+          "description": "The link provided by the user for the service (e.g., link to their profile or post)."
+        }
+      },
+      "required": [
+        "id",
+        "customerId",
+        "serviceId",
+        "quantity",
+        "orderDate",
+        "status",
+        "totalCost",
+        "link"
+      ]
+    },
+    "Customer": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Customer",
+      "type": "object",
+      "description": "Represents a customer using the SocialBoost platform.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the customer."
+        },
+        "name": {
+          "type": "string",
+          "description": "The customer's name."
+        },
+        "email": {
+          "type": "string",
+          "description": "The customer's email address.",
+          "format": "email"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "email"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/services/{serviceId}",
+        "definition": {
+          "entityName": "Service",
+          "schema": {
+            "$ref": "#/backend/entities/Service"
+          },
+          "description": "Stores all available services. Accessible to admins for management. Requires admin role.",
+          "params": [
+            {
+              "name": "serviceId",
+              "description": "The unique identifier for the service."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/customers/{customerId}",
+        "definition": {
+          "entityName": "Customer",
+          "schema": {
+            "$ref": "#/backend/entities/Customer"
+          },
+          "description": "Stores customer profiles. Accessible to the user and admins. Customer data is private and accessible only to the customer.",
+          "params": [
+            {
+              "name": "customerId",
+              "description": "The unique identifier for the customer."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/customers/{customerId}/orders/{orderId}",
+        "definition": {
+          "entityName": "Order",
+          "schema": {
+            "$ref": "#/backend/entities/Order"
+          },
+          "description": "Stores orders for each customer. Only the customer and admins can access orders under their customer ID. Stores order information, including serviceId, quantity, and status.",
+          "params": [
+            {
+              "name": "customerId",
+              "description": "The unique identifier for the customer."
+            },
+            {
+              "name": "orderId",
+              "description": "The unique identifier for the order."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roles_admin/{userId}",
+        "definition": {
+          "entityName": "role",
+          "schema": {
+            "$ref": "#/backend/entities/Customer"
+          },
+          "description": "Documents in this collection grant admin access to the user. Existence of a document for a user grants admin privileges. The content of the document is not important.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user with admin privileges."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "This Firestore structure is designed to support SocialBoost's service offerings, order management, and user accounts while adhering to the core design principles of Authorization Independence, Clarity of Intent, DBAC (Database-Based Access Control), and QAPs (Rules are Not Filters). It uses denormalization to achieve authorization independence and structural segregation to simplify security rules.\n\n*   **Services Collection:** Stores all available services offered.  Admin access is managed via the `roles_admin` collection.\n*   **Customers Collection:** Stores customer data.  Customer data is private and accessible only to the customer and admins. Orders are stored as subcollections, ensuring only the customer and admins have access.\n*   **Orders Subcollection:** Orders are stored as a subcollection of customers, ensuring only the customer that created the order or an admin can view the order.\n*   **Admin Role:**  Admin access is managed via document existence in the `/roles_admin/{uid}` collection.\n\n**Authorization Independence:** Achieved by avoiding `get()` calls in security rules.  Access to a customer's order only depends on the customer's ID, not on any data from parent documents.\n\n**QAPs Support:**\n*   Services are stored in a flat collection, which simplifies listing all available services.\n*   Customer orders are stored in user specific subcollection to ensure only the owner of the order has access to the order.\n\n"
+  }
+}
